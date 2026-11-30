@@ -10,7 +10,10 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import os
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -19,11 +22,23 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-288%g08n7hth6!@w@+o#o!)jgoygy$3=#1=hy@3=o84_%0-mv!'
+# DEBUG is off unless DJANGO_DEBUG=1 is set (local development only).
+DEBUG = os.environ.get('DJANGO_DEBUG') == '1'
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# The secret key never lives in the repo. Production reads it from the
+# DJANGO_SECRET_KEY env var or from the git-ignored .secret_key file at the
+# repo root (the deploy workflow creates that file on the server once).
+_SECRET_KEY_FILE = BASE_DIR.parent / '.secret_key'
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', '')
+if not SECRET_KEY and _SECRET_KEY_FILE.exists():
+    SECRET_KEY = _SECRET_KEY_FILE.read_text().strip()
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = 'insecure-local-dev-key-only'
+    else:
+        raise ImproperlyConfigured(
+            'Set DJANGO_SECRET_KEY or create .secret_key at the repo root.'
+        )
 
 ALLOWED_HOSTS = [
     'localhost',
@@ -32,6 +47,15 @@ ALLOWED_HOSTS = [
     'www.edouardmurat.com',
     '74.208.9.220',
 ]
+
+CSRF_TRUSTED_ORIGINS = [
+    'https://edouardmurat.com',
+    'https://www.edouardmurat.com',
+]
+
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 
 # Application definition
@@ -130,3 +154,17 @@ MEDIA_ROOT = BASE_DIR / 'media'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+# With DEBUG off, Django drops request errors by default (no ADMINS set).
+# Send them to stderr so they land in the gunicorn service journal.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {
+        'console': {'class': 'logging.StreamHandler'},
+    },
+    'loggers': {
+        'django': {'handlers': ['console'], 'level': 'WARNING'},
+    },
+}

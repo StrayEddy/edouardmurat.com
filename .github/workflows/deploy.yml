@@ -21,6 +21,8 @@ jobs:
             cd /root/edouardmurat.com &&
             git pull &&
             venv/bin/pip install -r requirements.txt -q &&
+            { test -s .secret_key || ( umask 077 && venv/bin/python -c "import secrets; print(secrets.token_urlsafe(50))" > .secret_key ); } &&
+            venv/bin/python edouardmurat/manage.py check --deploy --fail-level ERROR &&
             venv/bin/python edouardmurat/manage.py collectstatic --no-input &&
             systemctl restart edouardmurat.service
           '
